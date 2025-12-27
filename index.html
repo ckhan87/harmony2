@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Love Alchemy v14 (AI Powered)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Noto+Sans+SC:wght@300;400;500&display=swap" rel="stylesheet">
+
+    <!-- 
+      VERSION 14.0 CONFIG:
+      - AI Features: Custom Inputs (Prompt) for tailored advice using Gemini.
+      - New Tools: Conflict Resolution, Custom Compliments, Deep Talk Generator.
+      - Core: Encyclopedia Library + Precision Cycle + GCal Sync.
+    -->
+
+    <style>
+        body { font-family: 'Noto Sans SC', sans-serif; background-color: #fdfbf7; color: #334155; padding-bottom: 120px; -webkit-tap-highlight-color: transparent; }
+        h1, h2, h3, h4, .serif { font-family: 'Noto Serif SC', serif; }
+        .scroll-container::-webkit-scrollbar { display: none; }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .heart-beat:active { animation: heartbeat 0.6s linear infinite; }
+        @keyframes heartbeat { 0%, 30%, 60% { transform: scale(1); } 15%, 45% { transform: scale(1.1); } }
+        
+        /* Calendar */
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+        .cal-day { aspect-ratio: 1/1; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; border-radius: 8px; border: 1px solid transparent; }
+        .dot-today { border: 2px solid #3b82f6 !important; color: #1d4ed8; font-weight: 900; background-color: white; z-index: 20; }
+        .dot-start { background-color: #be123c; color: white; font-weight: bold; }
+        .dot-end { background-color: #fda4af; color: #881337; font-weight: bold; }
+        .dot-period { background-color: #fb7185; color: white; }
+        .dot-high { background-color: #a78bfa; color: white; font-weight: bold; }
+        .dot-med { background-color: #fbbf24; color: #78350f; }
+        .dot-low { background-color: #d1fae5; color: #065f46; }
+        
+        .hidden-tab { display: none; }
+        .ai-loading { animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+        
+        /* Library Styles */
+        details > summary { list-style: none; }
+        details > summary::-webkit-details-marker { display: none; }
+        details[open] summary ~ * { animation: sweep .3s ease-in-out; }
+        @keyframes sweep { 0% {opacity: 0; transform: translateY(-5px)} 100% {opacity: 1; transform: translateY(0)} }
+    </style>
+</head>
+<body class="bg-[#fdfbf7] min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-white/90 backdrop-blur-md shadow-sm border-b border-stone-200 sticky top-0 z-40 px-4 py-3 flex justify-between items-center">
+        <div><h1 class="text-xl font-bold text-rose-900 serif">Love Alchemy <span class="text-xs font-sans text-rose-400">v14 AI</span></h1></div>
+        <button onclick="toggleSettings()" class="p-2 rounded-full hover:bg-stone-100 text-stone-400"><i data-lucide="settings" class="w-5 h-5"></i></button>
+    </header>
+
+    <main class="p-4 max-w-xl mx-auto space-y-8">
+
+        <!-- ================= TAB 1: CYCLE ================= -->
+        <div id="tab-cycle" class="fade-in space-y-4">
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-stone-100">
+                <h2 class="text-sm font-bold text-rose-900 mb-4 flex gap-2"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i> 周期设置</h2>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="text-[10px] block text-rose-700 font-bold uppercase mb-1">开始 (红)</label><input type="date" id="pStart" class="w-full p-2 border rounded-xl bg-rose-50 text-sm font-bold" onchange="updateCalc()"></div>
+                        <div><label class="text-[10px] block text-rose-400 font-bold uppercase mb-1">结束 (粉)</label><input type="date" id="pEnd" class="w-full p-2 border rounded-xl bg-rose-50 text-sm font-bold" onchange="updateCalc()"></div>
+                    </div>
+                    <div class="pt-3 border-t border-stone-50">
+                        <label class="text-[10px] block text-stone-400 font-bold uppercase mb-1">周期长度 (Cycle Length)</label>
+                        <div class="flex items-center gap-3">
+                            <input type="range" id="cycleRange" min="21" max="35" value="24" class="flex-1 accent-rose-500" oninput="syncRange(this.value)">
+                            <input type="number" id="cycleLen" value="24" class="w-12 bg-transparent text-sm font-bold text-center" onchange="syncRange(this.value)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+             <div class="bg-gradient-to-br from-white to-rose-50 p-5 rounded-3xl border border-rose-100 shadow-lg relative">
+                <div class="flex justify-between items-start">
+                    <div><p class="text-[10px] font-bold text-rose-400 uppercase tracking-widest mb-1">今日状态</p><div class="flex items-center gap-2"><span id="risk-dot" class="w-3 h-3 rounded-full bg-gray-300"></span><h2 class="text-2xl font-bold text-rose-900 serif" id="cycle-status">Loading...</h2></div></div>
+                    <div class="text-right"><p class="text-[10px] text-stone-400">下次经期</p><p class="text-sm font-bold text-stone-600" id="next-period-date">--/--</p></div>
+                </div>
+                <div class="mt-4 bg-white/60 backdrop-blur rounded-xl p-3 border border-white/50"><p class="text-xs font-medium text-stone-600" id="cycle-desc">Set dates.</p><p class="text-[10px] text-rose-500 font-bold mt-1" id="safe-window-info"></p></div>
+                
+                <button onclick="askAI('cycle')" class="mt-3 w-full bg-white p-2 rounded-xl shadow-sm border border-rose-100 text-purple-600 text-xs font-bold flex justify-center gap-1 hover:bg-purple-50 transition-colors"><i data-lucide="sparkles" class="w-3 h-3"></i> AI 今日关怀建议</button>
+                <div id="ai-res-cycle" class="text-xs text-purple-800 mt-2 bg-purple-50 p-3 rounded-xl hidden border border-purple-100 italic"></div>
+            </div>
+            
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-stone-100">
+                <div class="flex justify-between mb-2 px-2"><h3 id="cal-t-1" class="text-xs font-bold text-stone-500">M1</h3><h3 id="cal-t-2" class="text-xs font-bold text-stone-500">M2</h3></div>
+                <div class="grid grid-cols-2 gap-4"><div id="cal-1" class="calendar-grid"></div><div id="cal-2" class="calendar-grid"></div></div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 2: LOVE LOG ================= -->
+        <div id="tab-love" class="hidden-tab fade-in space-y-6">
+            <div class="bg-white p-6 rounded-3xl shadow-lg border border-stone-100 text-center flex flex-col items-center justify-center min-h-[30vh]">
+                <button onclick="recordLove()" class="group relative w-36 h-36 rounded-full bg-gradient-to-br from-rose-500 to-rose-700 shadow-xl flex items-center justify-center text-white btn-press heart-beat"><div class="flex flex-col items-center"><i data-lucide="heart" class="w-14 h-14 fill-current"></i><span class="mt-2 text-xs font-bold tracking-[0.2em] uppercase">记录爱</span></div></button>
+                <p class="text-xs text-stone-400 mt-4">点击下方列表的日历图标，可同步到 Google Calendar</p>
+            </div>
+            <ul id="log-list" class="space-y-3 pb-4"></ul>
+        </div>
+
+        <!-- ================= TAB 3: SOFT FLIRTING ================= -->
+        <div id="tab-flirting" class="hidden-tab fade-in space-y-5">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-rose-900 font-bold serif text-lg">柔情百科</h2>
+                <div class="flex gap-2">
+                    <button onclick="askAI('custom_flirt')" class="bg-rose-100 text-rose-600 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm flex gap-1 hover:bg-rose-200 transition"><i data-lucide="sparkles" class="w-3 h-3"></i> ✨定制赞美</button>
+                    <button onclick="randomTip('flirt')" class="bg-white text-stone-500 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm flex gap-1"><i data-lucide="shuffle" class="w-3 h-3"></i> 随机</button>
+                </div>
+            </div>
+            
+            <!-- AI Result Box -->
+            <div id="ai-res-custom_flirt" class="hidden bg-gradient-to-r from-rose-50 to-white p-4 rounded-xl border-l-4 border-rose-400 shadow-sm text-sm text-stone-700 italic mb-4 animate-bounce"></div>
+            <div id="tip-display-flirt" class="hidden bg-white p-4 rounded-xl border-l-4 border-rose-400 shadow-sm text-sm text-stone-600 italic mb-4 animate-bounce"></div>
+
+            <div id="flirt-container" class="space-y-3"></div>
+        </div>
+
+        <!-- ================= TAB 4: INTIMACY ARC ================= -->
+        <div id="tab-intimacy" class="hidden-tab fade-in space-y-5">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-rose-900 font-bold serif text-lg">灵肉合一</h2>
+                <div class="flex gap-2">
+                    <button onclick="askAI('conflict')" class="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm flex gap-1 hover:bg-amber-200 transition"><i data-lucide="shield-alert" class="w-3 h-3"></i> ✨冲突化解</button>
+                    <button onclick="askAI('deep_talk')" class="bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm flex gap-1 hover:bg-indigo-200 transition"><i data-lucide="message-square-plus" class="w-3 h-3"></i> ✨深度话题</button>
+                </div>
+            </div>
+
+            <!-- AI Result Boxes -->
+            <div id="ai-res-conflict" class="hidden bg-amber-50 p-4 rounded-xl border border-amber-200 shadow-sm text-sm text-stone-700 mb-4"></div>
+            <div id="ai-res-deep_talk" class="hidden bg-indigo-50 p-4 rounded-xl border border-indigo-200 shadow-sm text-sm text-indigo-900 font-serif italic mb-4 text-center"></div>
+            <div id="tip-display-intimacy" class="hidden bg-rose-50 p-4 rounded-xl border-l-4 border-rose-900 shadow-sm text-sm text-stone-600 italic mb-4"></div>
+
+            <div id="intimacy-container" class="space-y-3"></div>
+        </div>
+
+        <!-- ================= TAB 5: PLEASURE ================= -->
+        <div id="tab-guide" class="hidden-tab fade-in space-y-5">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-violet-900 font-bold serif text-lg">极致愉悦</h2>
+                <button onclick="randomTip('pleasure')" class="bg-white text-violet-600 px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm flex gap-1"><i data-lucide="shuffle" class="w-3 h-3"></i> 随机技巧</button>
+            </div>
+            <div id="tip-display-pleasure" class="hidden bg-white p-4 rounded-xl border-l-4 border-violet-400 shadow-sm text-sm text-stone-600 italic mb-4"></div>
+
+            <div id="pleasure-container" class="space-y-3"></div>
+        </div>
+
+    </main>
+
+    <!-- Nav -->
+    <nav class="fixed bottom-0 w-full bg-white/95 backdrop-blur border-t border-stone-200 px-2 py-2 flex justify-around z-50 pb-safe">
+        <button onclick="nav('cycle')" id="btn-cycle" class="flex flex-col items-center p-2 w-1/5 text-rose-600"><i data-lucide="calendar" class="w-6 h-6"></i><span class="text-[10px] mt-1 font-bold">周期</span></button>
+        <button onclick="nav('love')" id="btn-love" class="flex flex-col items-center p-2 w-1/5 text-stone-400"><i data-lucide="heart" class="w-6 h-6"></i><span class="text-[10px] mt-1 font-bold">记录</span></button>
+        <button onclick="nav('flirting')" id="btn-flirting" class="flex flex-col items-center p-2 w-1/5 text-stone-400"><i data-lucide="message-circle" class="w-6 h-6"></i><span class="text-[10px] mt-1 font-bold">柔情</span></button>
+        <button onclick="nav('intimacy')" id="btn-intimacy" class="flex flex-col items-center p-2 w-1/5 text-stone-400"><i data-lucide="flame" class="w-6 h-6"></i><span class="text-[10px] mt-1 font-bold">灵肉</span></button>
+        <button onclick="nav('guide')" id="btn-guide" class="flex flex-col items-center p-2 w-1/5 text-stone-400"><i data-lucide="book-open" class="w-6 h-6"></i><span class="text-[10px] mt-1 font-bold">指南</span></button>
+    </nav>
+
+    <!-- Settings -->
+    <div id="settings" class="hidden fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-6">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-6"><h3 class="font-bold mb-2">Settings</h3><input type="password" id="api-key" class="w-full border p-2 rounded text-xs mb-2" placeholder="Custom Key"><button onclick="saveSet()" class="w-full bg-rose-600 text-white py-2 rounded">Save</button></div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+        
+        // --- LIBRARY CONTENT ---
+        const LIBRARY = {
+            flirt: {
+                "🌅 晨间唤醒": ["昨晚睡得好吗？今天加油，晚上早点回来陪你。", "早安。睁开眼第一件事就是想你。", "帮你泡了咖啡，记得趁热喝。", "今天出门前你看我的眼神，让我现在还在回味。", "记得吃早餐，身体是我们的本钱。", "出门时忘了亲你，今晚补回来。", "你今天穿的那件衣服真好看，很有气质。", "早安，我的女王。", "又是新的一天，很高兴醒来身边是你。", "路上小心，到了公司发个信息给我。"],
+                "🏢 日间撩拨": ["刚才喝咖啡突然想到你。", "正在开会，但我满脑子都是你。", "发张自拍给我解解馋？", "今天好慢啊，想快点下班见你。", "中午吃点好的，别饿着。", "突然想起我们上次去的那家餐厅，这周末再去？", "刚才路过花店，觉得这束花像你。", "你最近是不是瘦了？感觉更迷人了。", "别太累了，我会心疼。", "收到这条信息请微笑，因为有人在想你。"],
+                "🌇 晚间温存": ["看你这么累我好心疼。今晚你什么都别管，交给我。", "孩子睡了... 现在属于我们了。", "去泡个澡吧，我给你放好了水。", "过来让我抱抱，充电。", "今晚想喝一杯吗？", "看着你做饭的背影，觉得很幸福。", "你卸妆后的样子特别清纯，我更喜欢。", "谢谢你把家里照顾得这么好。", "今晚早点睡？还是...晚点睡？", "关灯前，想听你说声爱我。"],
+                "🔥 肢体语言": ["背后环抱，下巴抵肩，停留15秒。", "看电视时让她躺腿上，手指梳理头发。", "开车等红灯时，拉过手背亲吻。", "走路时手扶她的后腰。", "出门时帮她拿鞋，蹲下系鞋带。", "半夜帮她盖被子。", "帮她吹头发。", "边看剧边帮她捏脚。", "默默递上一杯温水。", "盯着她看，直到她害羞。"],
+                "💖 深层赞美": ["我最欣赏你的一点就是你的善良。", "你处理那件事的方式真的很智慧。", "每次看到你对孩子那么耐心，我都觉得自己选对了人。", "你的笑容能治愈我一整天的疲惫。", "你不仅是我的妻子，也是我最好的朋友。", "即使结婚这么多年，你依然让我心动。", "你的直觉总是很准。", "谢谢你包容我的缺点。", "有你在，我什么都不怕。", "你是我见过最坚强又温柔的女人。"]
+            },
+            intimacy: {
+                "🧠 心理前奏": ["早晨深吻3秒，不要敷衍。", "埋伏笔：'今晚把孩子哄睡后，我们聊聊。'", "去噪：提前处理好家务，减少她的焦虑。", "赞美：'你今天气色真好'。", "触碰：路过时轻拍她的臀部。", "短信：'今晚想吃你做的菜，也想吃...'", "环境：提前调暗灯光，点香薰。", "音乐：放一点爵士或R&B。", "清洁：把自己弄干净。", "眼神：吃饭时深情对视。"],
+                "🔥 身体预热": ["非性按摩：让她趴着，按摩肩膀/小腿。", "慢吻：从脖子开始，慢慢向上到耳垂。", "指尖：用指尖轻轻划过她的手臂内侧。", "呼吸：在耳边轻轻吹气。", "脱衣：慢慢帮她脱，要有仪式感。", "赞美身体：'你的皮肤真滑'。", "大腿内侧：缓慢亲吻，但不触碰中心。", "咬耳朵：轻咬耳垂。", "紧抱：用力拥抱，感受心跳。", "润滑：主动使用润滑液，这是贴心。"],
+                "💞 深度连接": ["呼吸同步：有意识地调整呼吸频率与她一致。", "强制对视：捧着脸，深深看进眼睛。", "慢下来：偶尔完全停下，仅仅拥抱。", "语言：'看着我'。", "语言：'我爱你'。", "语言：'感觉好吗？'", "手部：十指紧扣。", "抚摸：手不要停，抚摸她的背或C点。", "节奏：忽快忽慢，控制节奏。", "声音：不要压抑自己的声音。"],
+                "🛌 黄金后戏": ["禁止转身睡觉。", "禁止玩手机。", "勺子拥抱10分钟。", "递一杯温水。", "帮她盖好被子。", "亲吻额头。", "赞美：'刚才很棒'。", "聊天：聊点轻松的话题。", "擦拭：帮她清理。", "次日回响：发信息重提昨晚。"]
+            },
+            pleasure: {
+                "🧬 生理知识": ["时间差：女性需20分钟唤起。", "C点：75%女性高潮关键。", "G点：阴道前壁2-3厘米处。", "润滑：35+女性必备，不是羞耻。", "周期：排卵期性欲最强。", "月经期：敏感度改变，注意卫生。", "骨盆底肌：凯格尔运动有助于紧致。", "多重高潮：女性不仅限于一次。", "心理：安全感是生理唤起的前提。", "神经：C点有8000个神经末梢。"],
+                "🛠️ 技巧指南": ["Kivin Method：侧向口爱，舌头专注C点一侧。", "Edging：快高潮时停下，重复几次。", "CAT Position：改良传教士，耻骨摩擦。", "Spooning：侧卧位，适合温存。", "The Clock：舌头在C点画圈，模拟时钟。", "Stop-Start：结合时的动停结合。", "Shallow-Deep：浅出深入法。", "Butterfly：用睫毛轻扫皮肤。", "Pressure：不仅是摩擦，按压也很重要。", "Vibration：尝试小玩具辅助。"],
+                "🗺️ 敏感带地图": ["耳垂：神经丰富，适合轻咬。", "后颈：发根处，轻抚。", "锁骨：亲吻的凹陷处。", "手腕内侧：皮肤薄，敏感。", "手心：用指甲轻划。", "脚踝：轻轻按摩。", "膝盖后窝：意想不到的敏感点。", "脊柱：手指划过脊柱沟。", "大腿内侧：禁区边缘的挑逗。", "头皮：抓挠式按摩。"]
+            }
+        };
+
+        // --- RENDER ---
+        function renderLibrary() {
+            const f=document.getElementById('flirt-container'), i=document.getElementById('intimacy-container'), p=document.getElementById('pleasure-container');
+            f.innerHTML=""; i.innerHTML=""; p.innerHTML="";
+            for(const [c,x] of Object.entries(LIBRARY.flirt)) f.innerHTML+=makeList(c,x,'rose');
+            for(const [c,x] of Object.entries(LIBRARY.intimacy)) i.innerHTML+=makeList(c,x,'rose');
+            for(const [c,x] of Object.entries(LIBRARY.pleasure)) p.innerHTML+=makeList(c,x,'violet');
+        }
+        function makeList(t, items, col) {
+            let h = items.map(x=>`<li class="p-2 bg-${col}-50/50 rounded mb-1 text-xs text-stone-600 border-l-2 border-${col}-200">${x}</li>`).join('');
+            return `<details class="bg-white rounded-xl shadow-sm border border-stone-100 group"><summary class="flex justify-between items-center p-4 cursor-pointer font-bold text-sm text-stone-700 hover:bg-stone-50 transition"><span>${t}</span><i data-lucide="chevron-down" class="w-4 h-4 text-stone-300 group-open:rotate-180 transition-transform"></i></summary><ul class="px-4 pb-4 pt-0 space-y-1 mt-2">${h}</ul></details>`;
+        }
+        function randomTip(sec) {
+            const cats = Object.keys(LIBRARY[sec]);
+            const c = cats[Math.floor(Math.random()*cats.length)];
+            const items = LIBRARY[sec][c];
+            const item = items[Math.floor(Math.random()*items.length)];
+            const el = document.getElementById(`tip-display-${sec}`);
+            el.innerHTML = `<span class="block text-xs font-bold text-rose-500 mb-1">${c}</span>"${item}"`;
+            el.classList.remove('hidden');
+        }
+
+        // --- AI LOGIC (UPDATED WITH CUSTOM PROMPTS) ---
+        const BACKUP_KEYS = ["AIzaSyB_J0MZRCPS_xPYIBHixqaz-JGoMBKrP1Q", "AIzaSyCinhRhthd9YQF1AbZ_gaEMxa_PkgcBsr8"];
+        let state = { customKey: localStorage.getItem('geminiKey')||'', pStart: localStorage.getItem('pStart'), pEnd: localStorage.getItem('pEnd'), cycleLen: parseInt(localStorage.getItem('cycleLen'))||24, logs: JSON.parse(localStorage.getItem('loveLogs')||'[]') };
+        
+        document.getElementById('api-key').value = state.customKey;
+        if(state.pStart) document.getElementById('pStart').value = state.pStart;
+        if(state.pEnd) document.getElementById('pEnd').value = state.pEnd;
+        document.getElementById('cycleLen').value = state.cycleLen;
+        document.getElementById('cycleRange').value = state.cycleLen;
+
+        async function askAI(type) {
+            let promptText = "";
+            let elId = `ai-res-${type}`;
+            let userContext = "";
+
+            // Handle Custom Input Types
+            if (type === 'custom_flirt') {
+                userContext = prompt("请输入关键词 (例如: 做饭好吃、新发型、工作辛苦):");
+                if (!userContext) return;
+                promptText = `Act as a relationship expert. My wife is 37. Write a short, sweet, and unique compliment for her based on this topic: "${userContext}". Keep it under 30 words in Chinese.`;
+            } else if (type === 'conflict') {
+                userContext = prompt("发生了什么矛盾？(例如: 我迟到了、语气不好、忘了纪念日):");
+                if (!userContext) return;
+                promptText = `Act as a relationship expert. I argued with my wife (37). Reason: "${userContext}". Write a short, sincere, high-EQ apology message to send her to break the ice. Chinese.`;
+            } else if (type === 'deep_talk') {
+                promptText = "Generate one deep, meaningful conversation starter question for a married couple (married 10 years) to reconnect emotionally. Not generic. Chinese.";
+            } else if (type === 'cycle') {
+                const st = document.getElementById('cycle-status').innerText;
+                promptText = `Act as expert. Wife 37. Cycle status: ${st}. Give 1 specific, actionable advice for the husband today to make her feel loved. Chinese.`;
+            } else if (type === 'flirt') {
+                promptText = "Generate 1 romantic text message for wife. Chinese.";
+            } else if (type === 'intimacy') {
+                promptText = "Give 1 romantic evening plan idea. Chinese.";
+            }
+
+            const el = document.getElementById(elId) || document.getElementById(`tip-display-${type.split('_')[0]}`); // Fallback for simple buttons
+            if(el) {
+                el.classList.remove('hidden');
+                el.innerText = "AI 正在思考...";
+                el.classList.add('ai-loading');
+            }
+
+            try {
+                let key = state.customKey || BACKUP_KEYS[0];
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`, {
+                    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({contents:[{parts:[{text:promptText}]}]})
+                });
+                const d = await res.json();
+                if(el) el.innerText = d.candidates?.[0]?.content?.parts?.[0]?.text || "Error";
+            } catch(e) { if(el) el.innerText="Connection Error"; }
+            if(el) el.classList.remove('ai-loading');
+        }
+
+        // --- CORE FUNCTIONS ---
+        function syncRange(v){ document.getElementById('cycleLen').value=v; document.getElementById('cycleRange').value=v; updateCalc(); }
+        function updateCalc(){
+            const s=document.getElementById('pStart').value; const e=document.getElementById('pEnd').value; const c=document.getElementById('cycleLen').value;
+            if(s){ state.pStart=s; localStorage.setItem('pStart',s); } if(e){ state.pEnd=e; localStorage.setItem('pEnd',e); } if(c){ state.cycleLen=c; localStorage.setItem('cycleLen',c); }
+            renderCal();
+        }
+        function renderCal(){
+            const draw=(id,mo,tId)=>{
+                const now=new Date(); const d=new Date(now.getFullYear(),now.getMonth()+mo,1);
+                document.getElementById(tId).innerText=d.toLocaleDateString('en-US',{month:'short'});
+                const c=document.getElementById(id); c.innerHTML='';
+                const days=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+                const startDay=new Date(d.getFullYear(),d.getMonth(),1).getDay();
+                for(let i=0;i<startDay;i++)c.appendChild(document.createElement('div'));
+                for(let i=1;i<=days;i++){
+                    const date=new Date(d.getFullYear(),d.getMonth(),i);
+                    const el=document.createElement('div'); el.className='cal-day'; el.innerText=i;
+                    if(state.pStart){
+                        const s=new Date(state.pStart); const e=state.pEnd?new Date(state.pEnd):null;
+                        const diff=Math.floor((date-s)/86400000);
+                        let dc=diff%state.cycleLen; if(dc<0)dc+=state.cycleLen;
+                        let dur=5; if(e) dur=Math.floor((e-s)/86400000)+1; if(dur<1)dur=5;
+                        const ov=state.cycleLen-14;
+                        if(date.toDateString()===s.toDateString()) el.classList.add('dot-start');
+                        else if(e && date.toDateString()===e.toDateString()) el.classList.add('dot-end');
+                        else if(dc<dur) el.classList.add('dot-period');
+                        else if(dc>=ov-2 && dc<=ov+1) el.classList.add('dot-high');
+                        else if((dc>=ov-5 && dc<ov-2)||(dc==ov+2)) el.classList.add('dot-med');
+                        else el.classList.add('dot-low');
+                    }
+                    if(date.toDateString()===new Date().toDateString()) el.classList.add('dot-today');
+                    c.appendChild(el);
+                }
+            };
+            draw('cal-1',0,'cal-t-1'); draw('cal-2',1,'cal-t-2');
+            if(state.pStart){
+                const diff=Math.floor((new Date()-new Date(state.pStart))/86400000);
+                let dc=(diff%state.cycleLen)+1; if(dc<=0)dc+=state.cycleLen;
+                const ov=state.cycleLen-14;
+                let dur=5; if(state.pEnd) dur=Math.floor((new Date(state.pEnd)-new Date(state.pStart))/86400000)+1;
+                const dot=document.getElementById('risk-dot'); const txt=document.getElementById('cycle-status'); const desc=document.getElementById('cycle-desc');
+                const np=new Date(state.pStart); np.setDate(np.getDate()+parseInt(state.cycleLen));
+                document.getElementById('next-period-date').innerText = np.toLocaleDateString(undefined,{month:'numeric',day:'numeric'});
+                const fStart = ov-5; const gap = fStart-dur;
+                document.getElementById('safe-window-info').innerText = gap>0 ? `安全期窗口: 剩余 ${gap} 天` : "注意: 经期与排卵期重叠";
+                if(dc<=dur){ txt.innerText=`经期 (第 ${dc} 天)`; dot.className="w-3 h-3 rounded-full bg-rose-500"; desc.innerText="风险低。多给温暖。"; }
+                else if(dc>=ov-2 && dc<=ov+1){ txt.innerText=`排卵日 (第 ${dc} 天)`; dot.className="w-3 h-3 rounded-full bg-purple-500 animate-pulse"; desc.innerText="极高风险/最佳受孕期。"; }
+                else if((dc>=ov-5 && dc<ov-2)||(dc==ov+2)){ txt.innerText=`易孕期 (第 ${dc} 天)`; dot.className="w-3 h-3 rounded-full bg-amber-500"; desc.innerText="中等风险。"; }
+                else { txt.innerText=`安全期 (第 ${dc} 天)`; dot.className="w-3 h-3 rounded-full bg-emerald-500"; desc.innerText="风险低。"; }
+            }
+        }
+        function recordLove(){ state.logs.unshift(Date.now()); localStorage.setItem('loveLogs',JSON.stringify(state.logs)); renderLogs(); }
+        function renderLogs(){ const l=document.getElementById('log-list'); l.innerHTML=''; state.logs.slice(0,5).forEach(t=>{ const d=new Date(t); l.innerHTML+=`<li class="flex justify-between bg-white p-3 rounded-xl border border-stone-100"><span class="text-xs text-stone-600 font-bold">${d.toLocaleDateString()} ${d.toLocaleTimeString()}</span><button onclick="window.open('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Love&dates=${d.toISOString().replace(/[-:]/g,'').slice(0,15)}Z/${new Date(t+1800000).toISOString().replace(/[-:]/g,'').slice(0,15)}Z')" class="text-stone-400"><i data-lucide="calendar-plus" class="w-4 h-4"></i></button></li>`}); }
+        function nav(id){ ['cycle','love','flirting','intimacy','guide'].forEach(t=>{document.getElementById('tab-'+t).classList.add('hidden-tab');document.getElementById('btn-'+t).className="flex flex-col items-center p-2 w-1/5 text-stone-400"}); document.getElementById('tab-'+id).classList.remove('hidden-tab'); document.getElementById('btn-'+id).className="flex flex-col items-center p-2 w-1/5 text-rose-600"; }
+        function toggleSettings(){ document.getElementById('settings').classList.toggle('hidden'); }
+        function saveSet(){ state.customKey=document.getElementById('api-key').value; localStorage.setItem('geminiKey',state.customKey); toggleSettings(); }
+
+        renderLibrary(); updateCalc(); renderLogs();
+    </script>
+</body>
+</html>
